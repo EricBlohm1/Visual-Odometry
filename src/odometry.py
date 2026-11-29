@@ -24,6 +24,10 @@ class VisualOdometry:
         self.image_points = np.empty((0, 2))
         self.min_pnp_inliers = min_pnp_inliers
 
+
+        self.keyframe_min_translation = 0.5
+        self.keyframe_min_rotation = np.deg2rad(5.0)
+
     def estimate_motion(self):
         if (
             len(self.object_points) < 4
@@ -75,6 +79,17 @@ class VisualOdometry:
 
         self.T_world = np.eye(4)
         self.trajectory = [self.T_world.copy()]
+
+        # For PGO
+        self.keyframes = [{ # Vertices
+            "keyframe_id": 0,
+            "frame_index": 0,
+            "cumulative_pose": self.T_world.copy(),
+        }]
+        self.keyframe_id = 1
+        self.edges = []
+        # -------------
+
         last_relative_transform = np.eye(4)
 
 
@@ -99,6 +114,8 @@ class VisualOdometry:
             max_depth=60.0,
             max_vertical_error=1.0,
         )
+
+        self.keyframes[0]["left_image"] = reference_left
         # --------------------------------
 
         for frame_index in range(1, len(dataset)):
@@ -148,6 +165,29 @@ class VisualOdometry:
                 self.T_world = self.T_world @ relative_transform
                 last_relative_transform = relative_transform.copy()
                 self.trajectory.append(self.T_world.copy())
+
+                # --------- Keyframe selection ---------
+                T_last_keyframe = self.keyframes[-1]["cumulative_pose"]
+                T_relative = np.linalg.inv(T_last_keyframe) @ self.T_world
+                translation = np.linalg.norm(T_relative[:3, 3])
+                rotation = np.arccos(np.clip((np.trace(T_relative[:3, :3]) - 1) / 2, -1, 1))
+                if  translation > self.keypoint_min_translation or rotation > self.keypoint_min_rotation:
+                    self.keyframes.append({
+                        "keyframe_id" : self.keyframe_id,
+                        "frame_index" : frame_index,
+                        "cumulative_pose" : self.T_world.copy(),
+                        "left_image" : current_left,
+                    })
+                    
+                    self.edges.append({
+                        "reference_keyframe_id": self.keyframes[-2]["keyframe_id"],
+                        "current_keyframe_id": self.keyframes[-1]["keyframe_id"],
+                        "relative_pose" : T_relative.copy(),
+                        "weight" : np.eye(6) # edges weight matrix, for optimizer. Identity for now.
+                    })
+
+                    self.keyframe_id+=1
+                # -------------------------------
 
             reference_left = current_left
             reference_right = current_right
