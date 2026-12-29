@@ -61,8 +61,10 @@ python src/main.py --sequence 01 --features orb
 ```
 
 The program displays the estimated trajectory and saves estimated and
-ground-truth poses to `results/estimated_trajectories/`. Failed PnP estimates
-reuse the last accepted motion.
+ground-truth poses to `results/estimated_trajectories/`. It also saves the
+keyframe poses and sequential odometry edges to a compressed
+`<sequence>_pose_graph.npz` archive for offline pose-graph experiments. Failed
+PnP estimates reuse the last accepted motion.
 
 ## Evaluate
 

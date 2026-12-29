@@ -26,6 +26,39 @@ def create_parser():
     return parser
 
 
+def save_pose_graph(path, keyframes, edges):
+    np.savez_compressed(
+        path,
+        keyframe_ids=np.asarray(
+            [keyframe["keyframe_id"] for keyframe in keyframes],
+            dtype=np.int64,
+        ),
+        keyframe_frame_indices=np.asarray(
+            [keyframe["frame_index"] for keyframe in keyframes],
+            dtype=np.int64,
+        ),
+        keyframe_poses=np.asarray(
+            [keyframe["cumulative_pose"] for keyframe in keyframes],
+            dtype=np.float64,
+        ).reshape(-1, 4, 4),
+        edge_endpoints=np.asarray(
+            [
+                (edge["reference_keyframe_id"], edge["current_keyframe_id"])
+                for edge in edges
+            ],
+            dtype=np.int64,
+        ).reshape(-1, 2),
+        edge_relative_poses=np.asarray(
+            [edge["relative_pose"] for edge in edges],
+            dtype=np.float64,
+        ).reshape(-1, 4, 4),
+        edge_weights=np.asarray(
+            [edge["weight"] for edge in edges],
+            dtype=np.float64,
+        ).reshape(-1, 6, 6),
+    )
+
+
 def main():
     args = create_parser().parse_args()
     dataset_dir = Path("data/kitti/data_odometry_gray/dataset")
@@ -62,6 +95,7 @@ def main():
 
     estimate_path = output_dir / f"{args.sequence}.txt"
     ground_truth_path = output_dir / f"{args.sequence}_gt.txt"
+    pose_graph_path = output_dir / f"{args.sequence}_pose_graph.npz"
 
     np.savetxt(estimate_path, trajectory[:, :3, :].reshape(-1, 12), fmt="%.9f")
     np.savetxt(
@@ -69,9 +103,11 @@ def main():
         dataset.poses[:, :3, :].reshape(-1, 12),
         fmt="%.9f",
     )
+    save_pose_graph(pose_graph_path, odometry.keyframes, odometry.edges)
 
     print(f"Saved estimate to {estimate_path}")
     print(f"Saved matching ground truth to {ground_truth_path}")
+    print(f"Saved pose graph to {pose_graph_path}")
     live_plot.show()
 
 
